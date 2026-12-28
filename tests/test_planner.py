@@ -123,6 +123,15 @@ class Guards(unittest.TestCase):
                 hot = f(T0, 47, 0, T0 + 60 * 60 * 9, 50, max_start_c=46)
                 self.assertEqual((hot["start"], hot["reason"]), (False, "tank above max start temperature"))
 
+    def test_start_tick_edges(self):
+        for name, f in BOTH:
+            with self.subTest(name):
+                self.assertTrue(f(T0, 30, 0, T0 + 1800, 46, interval_s=0)["start"], "interval 0 must still start")
+                early = f(T0 + 3 * 3600 - 30, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120)
+                self.assertFalse(early["start"], "never earlier than window_min, not even by one interval")
+                self.assertTrue(f(T0 + 3 * 3600, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120)["start"])
+                self.assertEqual(f(T0, 30, 0, T0 + 3600, 46, heat_kh=1e300)["state"], "unavailable", "absurd values rejected")
+
     def test_window_never_starts_too_early(self):
         for name, f in BOTH:
             with self.subTest(name):
@@ -185,6 +194,17 @@ class ClosedLoop(unittest.TestCase):
                                        max_run_min=60, pause_min=35, window_min=400)
                 self.assertLess(naive, 50 - 1, "ignoring the run limit misses the target")
                 self.assertGreaterEqual(aware, 50 - 0.1)
+
+    def test_pause_needed_because_of_idle_cooling(self):
+        # Codex review 28.12.: the charge alone fits one run (28.8 min < 30), but the tank cools during the
+        # 10 min start delay, so 30.8 heating minutes are needed and the run limit forces a pause.
+        cfg = dict(heat_kh=10, loss_kh=2, start_delay_min=10, max_run_min=30, pause_min=15)
+        for name, f in BOTH:
+            with self.subTest(name):
+                p = f(T0, 40, 0, T0 + 41 * 60, 44.8, **cfg)
+                self.assertTrue(p["at_risk"], "a pause is unavoidable, 41 min are not enough")
+                end, _, _ = simulate(f, 40, 70, 44.8, real_max_run=30, real_pause=15, **cfg)
+                self.assertGreaterEqual(end, 44.8 - 0.1, "with enough time the pause is planned in")
 
     def test_late_start_misses(self):
         # Tightness: the same plan started 20 minutes late misses the target, so the plan is not padded.

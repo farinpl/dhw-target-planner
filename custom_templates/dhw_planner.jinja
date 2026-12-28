@@ -1,7 +1,7 @@
 {#- dhw-target-planner 0.1.0 – pure planning macro, no entity access.
     Same rules as reference/planner.py (tests/test_planner.py checks both give the same result).
     Returns a JSON string; callers use: dhw_plan(...) | from_json -#}
-{%- macro _ok(v) -%}{{ v is number and v is not boolean and v == v and v < 1e300 and v > -1e300 }}{%- endmacro -%}
+{%- macro _ok(v) -%}{{ v is number and v is not boolean and v == v and v < 1e12 and v > -1e12 }}{%- endmacro -%}
 
 {%- macro dhw_plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=none, charging=false, cfg={}) -%}
 {%- set d0 = {'heat_kh': 11.0, 'loss_kh': 1.5, 'start_delay_min': 10.0, 'defrost_reserve_min': 0.0,
@@ -43,20 +43,22 @@
     {%- set defrost = c.defrost_reserve_min if _ok(outdoor_c) == 'True' and outdoor_c < c.defrost_below_c else 0.0 -%}
     {%- set charge_now = [0.0, target_c - temp_c] | max / heat * 60.0 -%}
     {%- set n = namespace(x=0.0, p=0) -%}
-    {#- Solve d = x + fixed + charge_now + x*r; pauses from the charge at the start, larger of two rounds -#}
-    {%- for i in range(2) -%}
-      {%- set charge = charge_now + n.x * r -%}
-      {%- set runs = ((charge / c.max_run_min - 1e-9) | round(0, 'ceil') | int) if c.max_run_min > 0 and charge > 0 else 1 -%}
-      {%- set n.p = [n.p, runs - 1, 0] | max -%}
-      {%- set fixed = (c.start_delay_min + defrost + n.p * c.pause_min) * (1 + r) -%}
-      {%- set n.x = [(d - fixed - charge_now) / (1 + r), 0.0] | max -%}
+    {#- d = x + idle + heating, heating = charge_now + (x + idle) * r; pauses depend on heating minutes: iterate -#}
+    {%- for i in range(7) -%}
+      {%- set n.x = [(d - (c.start_delay_min + defrost + n.p * c.pause_min) * (1 + r) - charge_now) / (1 + r), 0.0] | max -%}
+      {%- if i < 6 -%}
+        {%- set heating = charge_now + (n.x + c.start_delay_min + defrost + n.p * c.pause_min) * r -%}
+        {%- set runs = ((heating / c.max_run_min - 1e-9) | round(0, 'ceil') | int) if c.max_run_min > 0 and heating > 0 else 1 -%}
+        {%- set n.p = [n.p, runs - 1, 0] | max -%}
+      {%- endif -%}
     {%- endfor -%}
     {%- set total = (c.start_delay_min + defrost + n.p * c.pause_min) * (1 + r) + charge_now + n.x * r -%}
     {%- set latest = now_ts + n.x * 60.0 -%}
     {%- set earliest = target_ts - c.window_min * 60.0 -%}
     {%- set planned = [latest, earliest, now_ts] | max -%}
     {%- set o.risk = n.x + total > d + 1e-6 or earliest > latest -%}
-    {%- set o.start = now_ts + c.interval_s > planned and temp_c < c.max_start_c -%}
+    {#- One evaluation interval early rather than late, but never before the window opens. -#}
+    {%- set o.start = now_ts >= earliest and now_ts + c.interval_s >= latest and temp_c < c.max_start_c -%}
     {%- set o.need = total | round(1) -%}
     {%- set o.latest = latest | int -%}
     {%- set o.planned = planned | int -%}

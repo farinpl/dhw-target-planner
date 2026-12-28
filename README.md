@@ -31,9 +31,11 @@ It re-plans every minute with the current tank temperature, so a shower in betwe
 The planner then recommends starting as soon as allowed and says so in `reason`.
 
 ## Install
-Requires Home Assistant **2024.10 or newer** (tested on 2026.12.3).
+Tested with Home Assistant **2026.12.3**. It uses the `triggers:`/`trigger:` syntax (2024.10), `last_reported` (2024.3)
+and `custom_templates` (2023.4); older versions are not supported. Please report results with other versions.
 1. Copy `custom_templates/dhw_planner.jinja` to `<config>/custom_templates/`.
-2. Copy `packages/dhw_planner.yaml` to `<config>/packages/` and enable packages in `configuration.yaml`:
+2. Copy `packages/dhw_planner.yaml` to `<config>/packages/` and enable packages in `configuration.yaml`
+   (add the `packages:` line to your existing `homeassistant:` block if you have one):
    ```yaml
    homeassistant:
      packages: !include_dir_named packages
@@ -47,7 +49,7 @@ Requires Home Assistant **2024.10 or newer** (tested on 2026.12.3).
 | `dhw_tank_sensor` | – | tank temperature in °C (required; change only the entity id after `&dhw_tank_sensor`, the trigger reuses it) |
 | `dhw_outdoor_sensor` | `""` | outdoor temperature for the defrost reserve (optional) |
 | `dhw_charging_entity` | `""` | entity that is `on` while charging (optional) |
-| `dhw_targets` | 06:00/07:30/18:00 | list of `{time, temp, days}`; `days` optional (`mon` … `sun`) |
+| `dhw_targets` | 06:00/07:30/18:00 | list of `{time, temp, days}`; `days` optional (`mon` … `sun`). Local time; on DST days a time that does not exist moves forward (02:30 → 03:30), a repeated time uses its first occurrence |
 | `heat_kh` | 11 | tank gain while charging, K/h |
 | `loss_kh` | 1.5 | standby loss, K/h |
 | `start_delay_min` | 10 | minutes until the tank actually warms after a start |
@@ -57,7 +59,7 @@ Requires Home Assistant **2024.10 or newer** (tested on 2026.12.3).
 | `finish_margin_min` | 0 | be ready this many minutes before the target |
 | `max_start_c` | 55 | never recommend a start at or above this temperature |
 | `ambient_c` | 20 | the tank never cools below this |
-| `max_age_min` | 60 | ignore tank readings older than this (uses `last_reported`, so sensors that only report changes are fine) |
+| `max_age_min` | 60 | ignore tank readings older than this. Uses `last_reported`, so a sensor that re-sends the same value counts as fresh; a sensor that only reports *changes* must change at least this often – otherwise raise the value or set 0 |
 
 ### Measuring your values
 - **heat_kh**: from the history of one charge, `(end °C − start °C) / hours of active heating`.
@@ -69,6 +71,8 @@ Start conservative (lower `heat_kh`, higher `loss_kh`) and tighten after a week.
 ## Safety and limits
 - No switching, no service calls, no network access, no stored state. Bad or old sensor data → `unavailable`, never `start`.
 - The model is linear and does not know about hot water draws that happen *after* the plan. It re-plans every minute.
+- Privacy: like any entity, the planner's states are stored in your recorder history and reveal when you usually use hot water.
+  Exclude the three entities from the recorder if that matters to you.
 - Learning the rates automatically and a PV budget from a forecast are planned for later versions.
 
 ## Development
