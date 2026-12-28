@@ -1,0 +1,17 @@
+name: Bug report
+description: The planner recommends something unexpected or the package does not load
+labels: [bug]
+body:
+  - type: input
+    attributes: {label: Home Assistant version}
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the state and attributes of sensor.dhw_planner (Developer tools → States).
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: Your settings block
+      description: The `dhw_settings` and `dhw_targets` part only. Remove anything personal.
+      render: yaml
