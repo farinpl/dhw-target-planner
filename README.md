@@ -4,20 +4,58 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Home Assistant](https://img.shields.io/badge/tested%20with%20Home%20Assistant-2026.12.3-41BDF5)
 
-**Hot water ready at the time you need it – not whenever there is surplus.**
-A Home Assistant package that tells you *when* to start charging a domestic hot water (DHW) tank so it
-reaches a target temperature at a target time (e.g. 46 °C at 06:00 on workdays). It models standby loss,
-heat-up rate, start delay, defrost time in cold weather and heat pumps that pause between runs.
+English · [Deutsch](README.de.md)
 
-> v0.1 is **observation only**: it recommends a start and explains why. It never switches anything.
-> You decide what to do with the recommendation (see [examples](examples/)).
+**Hot water ready when you need it – heated as late as possible, not hours too early.**
 
-[Deutsch](README.de.md)
+> Have a hot water tank with a temperature sensor? Tell Home Assistant when you need hot water and how warm it should
+> be. This package estimates when to start heating. It works best with heat pumps and electric heating elements.
+> It does not turn your heater on or off.
 
-## Why another hot water automation?
-Most solar or heat pump automations switch on a threshold ("surplus > 2 kW", "tank < 40 °C").
-That either heats too early (energy lost in standby) or too late (cold shower). This planner works
-backwards from your deadline:
+## The problem
+If your hot water tank is heated by a heat pump or a heating element, you usually have two choices:
+- **A fixed schedule or a simple rule** ("heat at 03:00", "heat when the tank is below 40 °C"). The tank is then often
+  hot hours before anyone showers, and it slowly loses heat while it waits. On a cold morning the same schedule can be
+  too late.
+- **Starting the heater manually** every day.
+
+What you actually want is: *"The water should be 46 °C at 6:00 on workdays – start heating just in time."*
+That is what this project does.
+
+## What it does
+It is a small [Home Assistant](https://www.home-assistant.io/) *package* (one YAML file plus one template file, no extra
+software, nothing to install from the add-on store). Every minute it looks at your tank temperature and your target times and tells you the
+**latest moment to start heating** so the tank still reaches the target in time. It takes into account that:
+- the tank cools down while it waits,
+- heating takes a while to get going,
+- heat pumps need extra time for defrosting when it is cold outside,
+- some heat pumps stop and pause between runs,
+- you may have several targets (e.g. morning shower and evening bath).
+
+> **Version 0.1 only recommends.** It shows *when* to start and *why*, and it never switches anything by itself.
+> You can watch it for a few days and then let a simple automation start the heating (see [examples](examples/)).
+
+## Is this for me?
+You need:
+- Home Assistant with a **temperature sensor in the hot water tank** (°C or °F),
+- a way to **start heating the water** from Home Assistant (a heat pump integration, a smart relay for a heating
+  element, a script …) – only if you want to act on the recommendation automatically,
+- fixed times when you want hot water.
+
+It fits best: heat pumps (air or ground source) and electric heating elements with a storage tank.
+It does **not** fit: tankless/instant water heaters, tanks without a temperature sensor, or setups where you only want
+to use solar surplus whenever it happens (that is a different goal – a solar budget is on the [roadmap](#roadmap)).
+
+*Words used below: **DHW** = domestic hot water (hot water for showers and taps/faucets). **K/h** = degrees per hour
+(1 K is the same step as 1 °C). **Charge** = one heating cycle of the tank.*
+
+*Units and time: the tank and outdoor sensors may be °C or °F (°F is converted). All settings are in °C; for rates in
+°F per hour divide by 1.8. Times are local 24-hour format (`"18:00"` = 6 PM); weekdays are always written
+`mon, tue, wed, thu, fri, sat, sun`.*
+
+## Why not a simple threshold?
+Threshold automations ("surplus > 2 kW", "tank < 40 °C") either heat too early (heat lost while waiting) or too late
+(cold shower). This planner works backwards from your deadline:
 
 ```
 latest start = target − start delay − charge time − defrost reserve − pauses   (each minute of waiting or idling also cools the tank)
@@ -90,7 +128,7 @@ and `custom_templates` (2023.4); older versions are not supported. Please report
 - **loss_kh**: overnight drop without hot water use, `(evening °C − morning °C) / hours`.
 - **start_delay_min**: minutes between the start command and the first rising reading.
 - **defrost_reserve_min**: on a cold morning, how much longer a charge took than the same charge on a mild day.
-Start conservative (lower `heat_kh`, higher `loss_kh`) and tighten after a week.
+Start with conservative estimates (lower `heat_kh`, higher `loss_kh`) and adjust after a week.
 
 ## Dashboard card
 ```yaml
@@ -126,6 +164,7 @@ Run it in observation mode for a few days first and compare the recommendations 
 ## Roadmap
 - 0.2 – learn `heat_kh` and `loss_kh` from history
 - 0.3 – optional PV/forecast budget (start in surplus when it still meets the target)
+- settings in °F for Home Assistant installations that use US customary units
 - later – HACS distribution, multiple tanks
 
 ## Safety and limits

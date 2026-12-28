@@ -52,7 +52,14 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 - 23-hour DST day could drop a target from the 24 h search → three calendar days.
 - Ratings before these fixes: private 9/10, public 6/10, quality 7/10.
 
+## Review round 5 (28.12.2026, internationalisation and plain language) – fixed
+- Plain-language summary at the top; "add-on" replaced by "package" (add-ons are a different thing in Home Assistant).
+- Units and time explained (°C/°F sensors, settings in °C, 24-hour time, weekday names); outdoor °F sensors are now
+  converted as well – live test with °F sensors without device_class, counter-test without the conversion fails.
+- Simpler wording, German README aligned (example output, YAML decimal point), shorter GitHub description and topics.
+
 ## Known limits / open points
+- Settings are °C only; °F settings for US-customary installations are on the roadmap.
 - Restart during an active recommendation and a slowly appearing charging entity are only covered by design
   (stateless re-plan every minute), not by a dedicated live test; to be watched in the field test.
 - A green CI run on GitHub is only provable after the first push (private repository first).

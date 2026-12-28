@@ -1,5 +1,5 @@
 # dhw-target-planner 0.1.0 – Home Assistant package
-# Recommends when to start domestic hot water (DHW) charging so the tank reaches a target
+# Estimates when to start heating your hot water tank (DHW = domestic hot water) so it reaches a target
 # temperature at a target time. Observation only: this package never switches anything.
 #
 # Install: copy this file to <config>/packages/ and custom_templates/dhw_planner.jinja to
@@ -9,13 +9,15 @@
 template:
   - variables:
       # ===================== CONFIGURATION =====================
-      # Tank temperature sensor (required; °C, or °F which is converted). All other values are °C.
+      # Tank temperature sensor (required). °C or °F sensors both work (°F is converted).
+      # All temperatures and rates below are in °C (rates in °F per hour: divide by 1.8).
       dhw_tank_sensor: &dhw_tank_sensor sensor.dhw_tank_temperature
-      # Outdoor temperature in °C for the defrost reserve (optional, "" = off).
+      # Outdoor temperature sensor for the defrost reserve (optional, "" = off; °F is converted).
       dhw_outdoor_sensor: ""
       # Entity that is "on" while the tank is charging (optional, "" = unknown, assumed not charging).
       dhw_charging_entity: ""
-      # Targets: time (HH:MM, local), temperature in °C, optional days (mon … sun, default every day).
+      # Targets: time in local 24-hour format ("18:00" = 6 PM), temperature in °C,
+      # optional days (always mon, tue, wed, thu, fri, sat, sun; leave out for every day).
       dhw_targets:
         - { time: "06:00", temp: 46, days: [mon, tue, wed, thu, fri] }
         - { time: "07:30", temp: 46, days: [sat, sun] }
@@ -57,7 +59,11 @@ template:
         {%- if temp is number and s.attributes.unit_of_measurement in ['°F', 'F'] -%}{%- set temp = (temp - 32) * 5 / 9 -%}{%- endif -%}
         {%- set seen = s.last_reported if s is not none and s.last_reported is defined else (s.last_updated if s is not none else none) -%}
         {%- set age = (now() - seen).total_seconds() if seen is not none else none -%}
-        {%- set outdoor = states(dhw_outdoor_sensor) | float(none) if dhw_outdoor_sensor else none -%}
+        {%- set o = states[dhw_outdoor_sensor] if dhw_outdoor_sensor else none -%}
+        {%- set outdoor = o.state | float(none) if o is not none else none -%}
+        {%- if outdoor is number and o.attributes.unit_of_measurement in ['°F', 'F'] -%}
+          {%- set outdoor = (outdoor - 32) * 5 / 9 -%}
+        {%- endif -%}
         {%- set charging = is_state(dhw_charging_entity, 'on') if dhw_charging_entity else false -%}
         {{ dhw_plan_multi(as_timestamp(now()), temp, age, dhw_next, outdoor, charging, dhw_settings) | from_json }}
     triggers:
