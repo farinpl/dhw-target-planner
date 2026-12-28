@@ -1,4 +1,5 @@
-# Review handover (v0.1.0, 28.12.2026)
+# Independent review – v0.1.0 (28.12.2026)
+This project was reviewed by a second AI model (OpenAI Codex) in a read-only sandbox. Findings were verified with tests before fixing.
 
 ## What it is
 Observation-only Home Assistant package that recommends when to start DHW charging to meet target times.
