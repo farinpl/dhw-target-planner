@@ -129,3 +129,27 @@ def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, chargi
     else:
         out.update(state="wait", reason="start planned later")
     return out
+
+
+def plan_multi(now_ts, temp_c, temp_age_s, targets, outdoor_c=None, charging=False, **cfg):
+    """Plan for several targets ([[ts, °C], …]) and return the binding one.
+
+    A near target that is already covered must not hide a later, higher target. Rules:
+    1. bad input → that plan (unavailable); no future target → "no upcoming target";
+    2. any target that recommends a start now → that one (earliest target first);
+    3. otherwise the target that needs heating with the earliest planned start;
+    4. otherwise the nearest target (sufficient or charging).
+    """
+    future = sorted((t for t in targets if _num(t[0]) and t[0] > now_ts), key=lambda t: t[0])
+    if not future:
+        return plan(now_ts, temp_c, temp_age_s, None, None, outdoor_c, charging, **cfg)
+    plans = [plan(now_ts, temp_c, temp_age_s, ts, c, outdoor_c, charging, **cfg) for ts, c in future]
+    if plans[0]["state"] == "unavailable":
+        return plans[0]
+    starting = [p for p in plans if p["start"]]
+    if starting:
+        return starting[0]
+    needing = [p for p in plans if p["state"] == "wait"]
+    if needing:
+        return min(needing, key=lambda p: (p["planned_start_ts"], p["target_ts"]))
+    return plans[0]

@@ -19,6 +19,8 @@ Anlaufzeit, Abtauen bei Kälte und Wärmepumpen, die zwischen Läufen pausieren.
 spätester Start = Ziel − Anlaufzeit − Ladezeit − Abtau-Reserve − Pausen   (jede Minute Warten oder Stillstand kühlt mit ab)
 ```
 Er plant jede Minute mit der aktuellen Speichertemperatur neu; eine Dusche dazwischen verschiebt einfach den Start.
+Geplant werden alle Ziele der nächsten 24 Stunden, das dringendste gewinnt – ein gedecktes Ziel um 06:00 verdeckt kein
+höheres um 06:15.
 Nutzbar für jeden Speicher mit Temperaturfühler, dessen Ladung sich starten lässt (Wärmepumpe, Gas, Heizstab), solange
 das Aufheizen annähernd linear verläuft. Die Modellwerte stellt ihr ein; die Standardwerte sind nur ein Startpunkt.
 

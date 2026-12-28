@@ -62,6 +62,7 @@ logger:
 input_number:
   test_tank_a: {{min: 0, max: 99, step: 0.1, initial: 30}}
   test_tank_b: {{min: 0, max: 99, step: 0.1, initial: 30}}
+  test_tank_c: {{min: 0, max: 99, step: 0.1, initial: 47}}
 template:
   - sensor:
       - name: test tank a
@@ -70,10 +71,17 @@ template:
       - name: test tank b
         unit_of_measurement: "°C"
         state: "{{{{ states('input_number.test_tank_b') }}}}"
+      - name: test tank c
+        unit_of_measurement: "°C"
+        state: "{{{{ states('input_number.test_tank_c') }}}}"
 """)
         (work / "packages" / "dhw_a.yaml").write_text(variant("a", "sensor.test_tank_a", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
         (work / "packages" / "dhw_b.yaml").write_text(variant("b", "sensor.test_tank_b", f'        - {{ time: "{near:%H:%M}", temp: 46 }}\n'))
         (work / "packages" / "dhw_c.yaml").write_text(variant("c", "sensor.does_not_exist", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
+        t1 = (now + dt.timedelta(minutes=50)).replace(second=0, microsecond=0)
+        t2 = (now + dt.timedelta(minutes=70)).replace(second=0, microsecond=0)
+        (work / "packages" / "dhw_f.yaml").write_text(variant("f", "sensor.test_tank_c",
+            f'        - {{ time: "{t1:%H:%M}", temp: 45 }}\n        - {{ time: "{t2:%H:%M}", temp: 52 }}\n'))
         (work / "packages" / "dhw_d.yaml").write_text(variant("d", "sensor.test_tank_a", "[]"))
         (work / "packages" / "dhw_e.yaml").write_text(variant("e", "sensor.test_tank_a", f'        - {{ time: "{far:%H:%M}", temp: 46, days: [] }}\n'))
 
@@ -122,6 +130,9 @@ template:
         check(c is not None and c["state"] == "unavailable" and c["attributes"]["reason"] == "tank temperature unavailable",
               f"C: missing sensor → unavailable ({c and c['state']})")
         check(st.get("binary_sensor.dhw_planner_start_recommended_c", {}).get("state") == "off", "C: never recommends a start")
+        fp = st.get("sensor.dhw_planner_f")
+        check(fp is not None and fp["state"] in ("wait", "start") and str(fp["attributes"].get("target_c")) in ("52", "52.0"),
+              f"F: 47 °C, 45 °C soon and 52 °C 20 min later → plans for 52 °C ({fp and fp['state']}, {fp and fp['attributes'].get('target_c')})")
         for x, what in (("d", "empty target list"), ("e", "all weekdays excluded")):
             e = st.get(f"sensor.dhw_planner_{x}")
             check(e is not None and e["state"] == "unavailable" and e["attributes"]["reason"] == "no upcoming target",

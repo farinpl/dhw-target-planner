@@ -36,29 +36,29 @@ template:
         max_age_min: 60        # tank readings older than this are not trusted (0 = no check)
       # ================== END OF CONFIGURATION ==================
       dhw_next: >-
+        {#- all target occurrences in the next 24 h as [[timestamp, °C], …] (local time, DST-safe) -#}
         {%- set names = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] -%}
-        {%- set n = namespace(ts=none, c=none) -%}
+        {%- set n = namespace(l=[]) -%}
         {%- set now_ts = as_timestamp(now()) -%}
-        {%- for i in range(8) -%}
+        {%- for i in range(2) -%}
           {%- for t in (dhw_targets or []) -%}
             {%- set at = today_at(t.time) + timedelta(days=i) -%}
             {%- set ts = as_timestamp(at) -%}
-            {%- if ts > now_ts and names[at.weekday()] in (t.days | default(names)) and (n.ts is none or ts < n.ts) -%}
-              {%- set n.ts = ts -%}
-              {%- set n.c = t.temp | float -%}
+            {%- if now_ts < ts <= now_ts + 86400 and names[at.weekday()] in (t.days | default(names)) -%}
+              {%- set n.l = n.l + [[ts, t.temp | float]] -%}
             {%- endif -%}
           {%- endfor -%}
         {%- endfor -%}
-        {{ {'ts': n.ts, 'c': n.c} }}
+        {{ n.l }}
       dhw_plan: >-
-        {%- from 'dhw_planner.jinja' import dhw_plan -%}
+        {%- from 'dhw_planner.jinja' import dhw_plan_multi -%}
         {%- set s = states[dhw_tank_sensor] -%}
         {%- set temp = s.state | float(none) if s is not none else none -%}
         {%- set seen = s.last_reported if s is not none and s.last_reported is defined else (s.last_updated if s is not none else none) -%}
         {%- set age = (now() - seen).total_seconds() if seen is not none else none -%}
         {%- set outdoor = states(dhw_outdoor_sensor) | float(none) if dhw_outdoor_sensor else none -%}
         {%- set charging = is_state(dhw_charging_entity, 'on') if dhw_charging_entity else false -%}
-        {{ dhw_plan(as_timestamp(now()), temp, age, dhw_next.ts, dhw_next.c, outdoor, charging, dhw_settings) | from_json }}
+        {{ dhw_plan_multi(as_timestamp(now()), temp, age, dhw_next, outdoor, charging, dhw_settings) | from_json }}
     triggers:
       - trigger: time_pattern
         minutes: "/1"
