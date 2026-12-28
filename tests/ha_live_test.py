@@ -1,0 +1,134 @@
+"""Acceptance test on a real, fresh Home Assistant instance (no network, no HTTP server).
+
+Usage: <python of a venv with homeassistant installed> tests/ha_live_test.py
+It builds a throw-away config with three copies of the package (normal, cold tank close to the
+target, missing sensor), starts Home Assistant, stops it after the planner has run and reads the
+entity states from Home Assistant's own restore file. Exit code 0 = all checks passed.
+"""
+import datetime as dt
+import json
+import os
+import pathlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "reference"))
+import planner  # noqa: E402
+
+PKG = (ROOT / "packages" / "dhw_planner.yaml").read_text()
+
+
+def variant(suffix, tank, targets, extra=""):
+    s = PKG.replace("sensor.dhw_tank_temperature", tank)
+    s = re.sub(r"      dhw_targets:\n(        - .*\n)+", "      dhw_targets:\n" + targets, s)
+    s = s.replace("&dhw_tank_sensor", f"&dhw_tank_sensor_{suffix}").replace("*dhw_tank_sensor", f"*dhw_tank_sensor_{suffix}")
+    s = s.replace("unique_id: dhw_target_planner", f"unique_id: dhw_target_planner_{suffix}")
+    s = re.sub(r"- name: DHW planner(.*)", rf"- name: DHW planner{{}}\1 {suffix}".replace("{}", ""), s)
+    return s + extra
+
+
+def main():
+    tz = "Europe/Berlin"
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dhw-ha-"))   # honours TMPDIR
+    try:
+        (work / "packages").mkdir()
+        shutil.copytree(ROOT / "custom_templates", work / "custom_templates")
+        now = dt.datetime.now(dt.timezone.utc).astimezone(__import__("zoneinfo").ZoneInfo(tz))
+        far = (now + dt.timedelta(hours=4)).replace(second=0, microsecond=0)
+        near = (now + dt.timedelta(minutes=40)).replace(second=0, microsecond=0)
+        (work / "configuration.yaml").write_text(f"""
+homeassistant:
+  name: dhw test
+  time_zone: {tz}
+  latitude: 52.0
+  longitude: 10.0
+  elevation: 0
+  unit_system: metric
+  country: DE
+  packages: !include_dir_named packages
+http:
+  server_host: 127.0.0.1
+  server_port: 18123
+logger:
+  default: warning
+  logs:
+    homeassistant.bootstrap: info
+input_number:
+  test_tank_a: {{min: 0, max: 99, step: 0.1, initial: 30}}
+  test_tank_b: {{min: 0, max: 99, step: 0.1, initial: 30}}
+template:
+  - sensor:
+      - name: test tank a
+        unit_of_measurement: "°C"
+        state: "{{{{ states('input_number.test_tank_a') }}}}"
+      - name: test tank b
+        unit_of_measurement: "°C"
+        state: "{{{{ states('input_number.test_tank_b') }}}}"
+""")
+        (work / "packages" / "dhw_a.yaml").write_text(variant("a", "sensor.test_tank_a", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
+        (work / "packages" / "dhw_b.yaml").write_text(variant("b", "sensor.test_tank_b", f'        - {{ time: "{near:%H:%M}", temp: 46 }}\n'))
+        (work / "packages" / "dhw_c.yaml").write_text(variant("c", "sensor.does_not_exist", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
+
+        hass = [sys.executable, "-m", "homeassistant", "-c", str(work), "--skip-pip"]
+        chk = subprocess.run([sys.executable, "-m", "homeassistant", "--script", "check_config", "-c", str(work)],
+                             capture_output=True, text=True, timeout=300)
+        print("check_config rc", chk.returncode)
+        if chk.returncode != 0:
+            print(chk.stdout[-3000:], chk.stderr[-2000:])
+            return 1
+        p = subprocess.Popen(hass, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        log = work / "home-assistant.log"
+        deadline = time.time() + 240
+        while time.time() < deadline:
+            time.sleep(3)
+            if log.exists() and "Home Assistant initialized" in log.read_text(errors="replace"):
+                break
+            if p.poll() is not None:
+                break
+        time.sleep(75)   # at least one minute trigger after start
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=120)
+        text = log.read_text(errors="replace") if log.exists() else ""
+        restore = work / ".storage" / "core.restore_state"
+        if not restore.exists():
+            print("no restore_state; log tail:\n", text[-4000:])
+            return 1
+        st = {d["state"]["entity_id"]: d["state"] for d in json.loads(restore.read_text())["data"]}
+        fails = []
+
+        def check(ok, msg):
+            print(("ok   " if ok else "FAIL ") + msg)
+            ok or fails.append(msg)
+
+        a, b, c = (st.get(f"sensor.dhw_planner_{x}") for x in "abc")
+        check(a is not None and a["state"] == "wait", f"A: tank 30 °C, 46 °C in 4 h → wait ({a and a['state']})")
+        if a:
+            ref = planner.plan(time.time(), 30.0, 0, far.timestamp(), 46)
+            got = dt.datetime.fromisoformat(a["attributes"]["planned_start"]).timestamp()
+            check(abs(got - ref["planned_start_ts"]) <= 120, f"A: planned start matches reference ({a['attributes']['planned_start']})")
+            check(a["attributes"]["version"] == planner.VERSION, "A: version attribute")
+        check(b is not None and b["state"] == "start", f"B: 46 °C in 40 min from 30 °C → start ({b and b['state']})")
+        check(b is not None and str(b["attributes"].get("at_risk")) in ("True", "true"), "B: flagged at_risk")
+        check(st.get("binary_sensor.dhw_planner_start_recommended_b", {}).get("state") == "on", "B: binary sensor on")
+        check(st.get("binary_sensor.dhw_planner_start_recommended_a", {}).get("state") == "off", "A: binary sensor off")
+        check(c is not None and c["state"] == "unavailable" and c["attributes"]["reason"] == "tank temperature unavailable",
+              f"C: missing sensor → unavailable ({c and c['state']})")
+        check(st.get("binary_sensor.dhw_planner_start_recommended_c", {}).get("state") == "off", "C: never recommends a start")
+        errs = [z for z in text.splitlines() if (" ERROR " in z or "TemplateError" in z) and ("template" in z.lower() or "dhw" in z.lower())]
+        check("recovery mode" not in text.lower(), "Home Assistant did not start in recovery mode")
+        check(not errs, "no template errors in the log" + ("" if not errs else ":\n  " + "\n  ".join(errs[:5])))
+        print(f"\n{len(fails)} failed")
+        return 1 if fails else 0
+    finally:
+        if os.environ.get("DHW_KEEP") != "1":
+            shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

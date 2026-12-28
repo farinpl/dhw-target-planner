@@ -1,0 +1,95 @@
+# dhw-target-planner 0.1.0 – Home Assistant package
+# Recommends when to start domestic hot water (DHW) charging so the tank reaches a target
+# temperature at a target time. Observation only: this package never switches anything.
+#
+# Install: copy this file to <config>/packages/ and custom_templates/dhw_planner.jinja to
+# <config>/custom_templates/, enable packages (see README), restart Home Assistant.
+# Configure: edit ONLY the block marked CONFIGURATION below.
+
+template:
+  - variables:
+      # ===================== CONFIGURATION =====================
+      # Tank temperature sensor in °C (required).
+      dhw_tank_sensor: &dhw_tank_sensor sensor.dhw_tank_temperature
+      # Outdoor temperature in °C for the defrost reserve (optional, "" = off).
+      dhw_outdoor_sensor: ""
+      # Entity that is "on" while the tank is charging (optional, "" = unknown, assumed not charging).
+      dhw_charging_entity: ""
+      # Targets: time (HH:MM, local), temperature in °C, optional days (mon … sun, default every day).
+      dhw_targets:
+        - { time: "06:00", temp: 46, days: [mon, tue, wed, thu, fri] }
+        - { time: "07:30", temp: 46, days: [sat, sun] }
+        - { time: "18:00", temp: 48 }
+      # Model of your tank and heat pump (see README "Measuring your values").
+      dhw_settings:
+        heat_kh: 11            # tank gain while charging, K/h
+        loss_kh: 1.5           # standby loss, K/h
+        start_delay_min: 10    # minutes from request until the tank warms
+        defrost_reserve_min: 0 # extra minutes when it is cold outside (air-source heat pumps)
+        defrost_below_c: 7
+        max_run_min: 0         # 0 = no run limit; otherwise minutes per run …
+        pause_min: 0           # … and pause between runs
+        window_min: 180        # never recommend a start earlier than this before a target
+        finish_margin_min: 0   # be ready this many minutes before the target
+        max_start_c: 55        # never recommend a start at or above this tank temperature
+        ambient_c: 20          # the tank does not cool below this
+        max_age_min: 60        # tank readings older than this are not trusted (0 = no check)
+      # ================== END OF CONFIGURATION ==================
+      dhw_next: >-
+        {%- set names = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] -%}
+        {%- set n = namespace(ts=none, c=none) -%}
+        {%- set now_ts = as_timestamp(now()) -%}
+        {%- for i in range(8) -%}
+          {%- for t in dhw_targets -%}
+            {%- set at = today_at(t.time) + timedelta(days=i) -%}
+            {%- set ts = as_timestamp(at) -%}
+            {%- if ts > now_ts and names[at.weekday()] in (t.days | default(names)) and (n.ts is none or ts < n.ts) -%}
+              {%- set n.ts = ts -%}
+              {%- set n.c = t.temp | float -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endfor -%}
+        {{ {'ts': n.ts, 'c': n.c} }}
+      dhw_plan: >-
+        {%- from 'dhw_planner.jinja' import dhw_plan -%}
+        {%- set s = states[dhw_tank_sensor] -%}
+        {%- set temp = s.state | float(none) if s is not none else none -%}
+        {%- set seen = s.last_reported if s is not none and s.last_reported is defined else (s.last_updated if s is not none else none) -%}
+        {%- set age = (now() - seen).total_seconds() if seen is not none else none -%}
+        {%- set outdoor = states(dhw_outdoor_sensor) | float(none) if dhw_outdoor_sensor else none -%}
+        {%- set charging = is_state(dhw_charging_entity, 'on') if dhw_charging_entity else false -%}
+        {{ dhw_plan(as_timestamp(now()), temp, age, dhw_next.ts, dhw_next.c, outdoor, charging, dhw_settings) | from_json }}
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+      - trigger: state
+        entity_id: *dhw_tank_sensor
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    sensor:
+      - name: DHW planner
+        unique_id: dhw_target_planner_state
+        icon: mdi:water-boiler
+        state: "{{ dhw_plan.state }}"
+        attributes:
+          reason: "{{ dhw_plan.reason }}"
+          start: "{{ dhw_plan.start }}"
+          at_risk: "{{ dhw_plan.at_risk }}"
+          target: "{{ dhw_plan.target_ts | timestamp_local if dhw_plan.target_ts else none }}"
+          target_c: "{{ dhw_plan.target_c }}"
+          predicted_c: "{{ dhw_plan.predicted_c }}"
+          need_min: "{{ dhw_plan.need_min }}"
+          latest_start: "{{ dhw_plan.latest_start_ts | timestamp_local if dhw_plan.latest_start_ts else none }}"
+          planned_start: "{{ dhw_plan.planned_start_ts | timestamp_local if dhw_plan.planned_start_ts else none }}"
+          version: "{{ dhw_plan.version }}"
+      - name: DHW planner planned start
+        unique_id: dhw_target_planner_planned_start
+        device_class: timestamp
+        state: "{{ dhw_plan.planned_start_ts | timestamp_local if dhw_plan.planned_start_ts else none }}"
+    binary_sensor:
+      - name: DHW planner start recommended
+        unique_id: dhw_target_planner_start
+        icon: mdi:fire
+        state: "{{ dhw_plan.start }}"
