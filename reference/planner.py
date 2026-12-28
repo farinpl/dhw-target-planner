@@ -38,7 +38,7 @@ DEFAULTS = {
 
 
 def _num(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and -1e12 < x < 1e12
 
 
 def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, charging=False, **cfg):
@@ -95,23 +95,26 @@ def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, chargi
         runs = math.ceil(charge / c["max_run_min"] - 1e-9) if c["max_run_min"] > 0 and charge > 0 else 1
         return max(runs - 1, 0)
 
-    def fixed(n_pauses):
-        # Every minute without heating after the start (delay, defrost, pauses) also cools the tank.
-        return (c["start_delay_min"] + defrost + n_pauses * c["pause_min"]) * (1 + loss / heat)
+    def idle(n_pauses):   # minutes after the start without heating (delay, defrost, pauses)
+        return c["start_delay_min"] + defrost + n_pauses * c["pause_min"]
 
-    # Waiting x minutes costs x*loss/heat extra charging minutes. Solve d = x + fixed + charge_now + x*loss/heat.
-    # Pauses depend on the charge at the start; take the larger count of two rounds (conservative).
-    p = pauses(charge_now)
-    x = max((d - fixed(p) - charge_now) / (1 + loss / heat), 0.0)
-    p = max(p, pauses(charge_now + x * loss / heat))
-    x = max((d - fixed(p) - charge_now) / (1 + loss / heat), 0.0)
-    total = fixed(p) + charge_now + x * loss / heat   # minutes from the latest start until done
+    # Waiting x minutes and every idle minute cool the tank, which costs loss/heat extra heating minutes:
+    #   d = x + idle + heating,  heating = charge_now + (x + idle) * loss/heat
+    # The number of pauses depends on the heating minutes, which depend on the pauses: iterate (monotonic).
+    r = loss / heat
+    p = 0
+    for _ in range(6):
+        x = max((d - idle(p) * (1 + r) - charge_now) / (1 + r), 0.0)
+        p = max(p, pauses(charge_now + (x + idle(p)) * r))
+    x = max((d - idle(p) * (1 + r) - charge_now) / (1 + r), 0.0)
+    total = idle(p) * (1 + r) + charge_now + x * r   # minutes from the latest start until done
 
     latest = now_ts + x * 60.0
     earliest = target_ts - c["window_min"] * 60.0
     planned = max(latest, earliest, now_ts)
     at_risk = x + total > d + 1e-6 or earliest > latest
-    start = now_ts + c["interval_s"] > planned and temp_c < c["max_start_c"]
+    # One evaluation interval early rather than late, but never before the window opens.
+    start = now_ts >= earliest and now_ts + c["interval_s"] >= latest and temp_c < c["max_start_c"]
     out.update(
         need_min=round(total, 1),
         latest_start_ts=int(latest),

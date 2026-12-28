@@ -40,7 +40,7 @@ template:
         {%- set n = namespace(ts=none, c=none) -%}
         {%- set now_ts = as_timestamp(now()) -%}
         {%- for i in range(8) -%}
-          {%- for t in dhw_targets -%}
+          {%- for t in (dhw_targets or []) -%}
             {%- set at = today_at(t.time) + timedelta(days=i) -%}
             {%- set ts = as_timestamp(at) -%}
             {%- if ts > now_ts and names[at.weekday()] in (t.days | default(names)) and (n.ts is none or ts < n.ts) -%}

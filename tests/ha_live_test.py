@@ -26,7 +26,7 @@ PKG = (ROOT / "packages" / "dhw_planner.yaml").read_text()
 
 def variant(suffix, tank, targets, extra=""):
     s = PKG.replace("sensor.dhw_tank_temperature", tank)
-    s = re.sub(r"      dhw_targets:\n(        - .*\n)+", "      dhw_targets:\n" + targets, s)
+    s = re.sub(r"      dhw_targets:\n(        - .*\n)+", (lambda m: "      dhw_targets:" + (" []\n" if targets == "[]" else "\n" + targets)), s)
     s = s.replace("&dhw_tank_sensor", f"&dhw_tank_sensor_{suffix}").replace("*dhw_tank_sensor", f"*dhw_tank_sensor_{suffix}")
     s = s.replace("unique_id: dhw_target_planner", f"unique_id: dhw_target_planner_{suffix}")
     s = re.sub(r"- name: DHW planner(.*)", rf"- name: DHW planner{{}}\1 {suffix}".replace("{}", ""), s)
@@ -74,6 +74,8 @@ template:
         (work / "packages" / "dhw_a.yaml").write_text(variant("a", "sensor.test_tank_a", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
         (work / "packages" / "dhw_b.yaml").write_text(variant("b", "sensor.test_tank_b", f'        - {{ time: "{near:%H:%M}", temp: 46 }}\n'))
         (work / "packages" / "dhw_c.yaml").write_text(variant("c", "sensor.does_not_exist", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
+        (work / "packages" / "dhw_d.yaml").write_text(variant("d", "sensor.test_tank_a", "[]"))
+        (work / "packages" / "dhw_e.yaml").write_text(variant("e", "sensor.test_tank_a", f'        - {{ time: "{far:%H:%M}", temp: 46, days: [] }}\n'))
 
         hass = [sys.executable, "-m", "homeassistant", "-c", str(work), "--skip-pip"]
         chk = subprocess.run([sys.executable, "-m", "homeassistant", "--script", "check_config", "-c", str(work)],
@@ -120,6 +122,10 @@ template:
         check(c is not None and c["state"] == "unavailable" and c["attributes"]["reason"] == "tank temperature unavailable",
               f"C: missing sensor → unavailable ({c and c['state']})")
         check(st.get("binary_sensor.dhw_planner_start_recommended_c", {}).get("state") == "off", "C: never recommends a start")
+        for x, what in (("d", "empty target list"), ("e", "all weekdays excluded")):
+            e = st.get(f"sensor.dhw_planner_{x}")
+            check(e is not None and e["state"] == "unavailable" and e["attributes"]["reason"] == "no upcoming target",
+                  f"{x.upper()}: {what} → unavailable, no upcoming target ({e and e['state']})")
         errs = [z for z in text.splitlines() if (" ERROR " in z or "TemplateError" in z) and ("template" in z.lower() or "dhw" in z.lower())]
         check("recovery mode" not in text.lower(), "Home Assistant did not start in recovery mode")
         check(not errs, "no template errors in the log" + ("" if not errs else ":\n  " + "\n  ".join(errs[:5])))

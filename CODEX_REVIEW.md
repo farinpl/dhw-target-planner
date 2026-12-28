@@ -7,9 +7,9 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 ## Verified (commands and results)
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s tests` | 9 test groups OK (parity on 600 random cases, guards, closed-loop simulation) |
+| `python3 -m unittest discover -s tests` | 11 test groups OK (parity on 600 random cases, guards, closed-loop simulation) |
 | Mutation check (7 deliberate bugs: defrost, idle cooling, start tick, run limit, window, age check, bool input) | all 7 detected |
-| `tests/ha_live_test.py` on Home Assistant 2026.12.3 (fresh instance, 3 package variants) | 11/11 checks, no template errors, no recovery mode |
+| `tests/ha_live_test.py` on Home Assistant 2026.12.3 (fresh instance, 5 package variants) | 13/13 checks, no template errors, no recovery mode |
 | `yamllint packages examples .github` | clean |
 | `tools/privacy_scan.py` with a private word list | clean; counter-test with planted IP/mail/token/word → 4 hits |
 
@@ -20,10 +20,16 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 4. Installability for strangers: is README enough? What will users get wrong first?
 5. Tests: weak spots, missing failure modes (restart, sensor flapping, target list empty, all days excluded).
 
+## Review round 1 (28.12.2026) – fixed
+- Run limit: pauses now include heating minutes caused by idle cooling (iterated); regression test with the reviewer's counter-example.
+- Start edges: `interval_s=0` starts; a start is never recommended before `window_min`; absurd values (≥ 1e12) rejected in both implementations.
+- Example automation no longer delays the start; README: version claim, `last_reported` caveat, DST rule, privacy of recorder history.
+- Live test: empty target list and all weekdays excluded.
+
 ## Known limits / open points
 - Linear model; no automatic learning of `heat_kh`/`loss_kh` yet (planned 0.2).
 - No PV/forecast budget yet (planned 0.3), only the target-time core.
-- The minimum version 2024.10 is from the `triggers:`/`trigger:` syntax; only 2026.12.3 was tested.
+- Only Home Assistant 2026.12.3 was tested; older versions are documented as unsupported until someone reports results.
 - Single instance per package file (one tank). Multiple tanks need a copy with other unique_ids.
 
 ## Release plan 0.1.0
