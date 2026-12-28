@@ -64,6 +64,7 @@ input_number:
   test_tank_b: {{min: 0, max: 99, step: 0.1, initial: 30}}
   test_tank_c: {{min: 0, max: 99, step: 0.1, initial: 47}}
   test_tank_f: {{min: 0, max: 200, step: 0.1, initial: 104}}
+  test_out_f: {{min: -40, max: 120, step: 0.1, initial: 23}}
 template:
   - sensor:
       - name: test tank a
@@ -77,8 +78,10 @@ template:
         state: "{{{{ states('input_number.test_tank_c') }}}}"
       - name: test tank f
         unit_of_measurement: "°F"
-        device_class: temperature
         state: "{{{{ states('input_number.test_tank_f') }}}}"
+      - name: test out f
+        unit_of_measurement: "°F"
+        state: "{{{{ states('input_number.test_out_f') }}}}"
 """)
         (work / "packages" / "dhw_a.yaml").write_text(variant("a", "sensor.test_tank_a", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
         (work / "packages" / "dhw_b.yaml").write_text(variant("b", "sensor.test_tank_b", f'        - {{ time: "{near:%H:%M}", temp: 46 }}\n'))
@@ -87,7 +90,9 @@ template:
         t2 = (now + dt.timedelta(minutes=70)).replace(second=0, microsecond=0)
         (work / "packages" / "dhw_f.yaml").write_text(variant("f", "sensor.test_tank_c",
             f'        - {{ time: "{t1:%H:%M}", temp: 45 }}\n        - {{ time: "{t2:%H:%M}", temp: 52 }}\n'))
-        (work / "packages" / "dhw_g.yaml").write_text(variant("g", "sensor.test_tank_f", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n'))
+        vg = variant("g", "sensor.test_tank_f", f'        - {{ time: "{far:%H:%M}", temp: 46 }}\n')
+        vg = vg.replace('dhw_outdoor_sensor: ""', "dhw_outdoor_sensor: sensor.test_out_f").replace("defrost_reserve_min: 0 ", "defrost_reserve_min: 25 ")
+        (work / "packages" / "dhw_g.yaml").write_text(vg)
         (work / "packages" / "dhw_d.yaml").write_text(variant("d", "sensor.test_tank_a", "[]"))
         (work / "packages" / "dhw_e.yaml").write_text(variant("e", "sensor.test_tank_a", f'        - {{ time: "{far:%H:%M}", temp: 46, days: [] }}\n'))
 
@@ -141,9 +146,14 @@ template:
               f"F: 47 °C, 45 °C soon and 52 °C 20 min later → plans for 52 °C ({fp and fp['state']}, {fp and fp['attributes'].get('target_c')})")
         g = st.get("sensor.dhw_planner_g")
         pg = float(g["attributes"]["predicted_c"]) if g and g["attributes"].get("predicted_c") not in (None, "None") else None
-        ref_g = planner.plan(time.time(), 40.0, 0, far.timestamp(), 46)["predicted_c"]
-        check(g is not None and g["state"] == "wait" and pg is not None and abs(pg - ref_g) < 0.3,
-              f"G: 104 °F tank is read as 40 °C (predicted {pg}, reference {ref_g})")
+        # No device_class on the °F test sensors, so Home Assistant does not convert them: the package must.
+        ref_g = planner.plan(time.time(), 40.0, 0, far.timestamp(), 46, outdoor_c=-5.0, defrost_reserve_min=25)
+        check(g is not None and g["state"] == "wait" and pg is not None and abs(pg - ref_g["predicted_c"]) < 0.3,
+              f"G: 104 °F tank is read as 40 °C (predicted {pg}, reference {ref_g['predicted_c']})")
+        if g:
+            got_g = dt.datetime.fromisoformat(g["attributes"]["planned_start"]).timestamp()
+            check(abs(got_g - ref_g["planned_start_ts"]) <= 120,
+                  "G: 23 °F outdoor is read as -5 °C, so the 25 min defrost reserve applies")
         for x, what in (("d", "empty target list"), ("e", "all weekdays excluded")):
             e = st.get(f"sensor.dhw_planner_{x}")
             check(e is not None and e["state"] == "unavailable" and e["attributes"]["reason"] == "no upcoming target",
