@@ -3,7 +3,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
-## [0.1.0] – not yet released
+## [0.1.0] – 2026-12-28
 ### Added
 - Target-time planner for DHW charging (observation only): standby loss, heat-up rate, start delay,
   defrost reserve, run limit with pauses, start window, finish margin, max start temperature.
