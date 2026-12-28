@@ -1,5 +1,9 @@
 # dhw-target-planner
 
+[![CI](https://github.com/farinpl/dhw-target-planner/actions/workflows/ci.yml/badge.svg)](https://github.com/farinpl/dhw-target-planner/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-41BDF5)
+
 **Hot water ready at the time you need it – not whenever there is surplus.**
 A Home Assistant package that tells you *when* to start charging a domestic hot water (DHW) tank so it
 reaches a target temperature at a target time (e.g. 46 °C at 06:00 on workdays). It models standby loss,
@@ -19,6 +23,21 @@ backwards from your deadline:
 latest start = target − start delay − charge time − defrost reserve − pauses   (each minute of waiting or idling also cools the tank)
 ```
 It re-plans every minute with the current tank temperature, so a shower in between simply moves the start.
+
+## What you get
+```yaml
+# 22:00, tank 46 °C, target 46 °C at 06:00, default model values (computed with reference/planner.py)
+sensor.dhw_planner: wait
+  reason: start planned later
+  target: "2026-12-29T06:00:00+01:00"
+  target_c: 46
+  predicted_c: 34.0        # tank temperature at the target without heating
+  need_min: 67.6           # minutes from the latest start until ready
+  latest_start: "2026-12-29T04:52:24+01:00"
+  planned_start: "2026-12-29T04:52:24+01:00"
+  at_risk: false
+```
+Works with any tank that has a temperature sensor: heat pump, gas or electric. The model values are yours.
 
 ## Entities
 | Entity | Meaning |
@@ -68,6 +87,39 @@ and `custom_templates` (2023.4); older versions are not supported. Please report
 - **defrost_reserve_min**: on a cold morning, how much longer a charge took than the same charge on a mild day.
 Start conservative (lower `heat_kh`, higher `loss_kh`) and tighten after a week.
 
+## Dashboard card
+```yaml
+type: entities
+title: Hot water
+entities:
+  - entity: sensor.dhw_planner
+  - type: attribute
+    entity: sensor.dhw_planner
+    attribute: reason
+  - entity: sensor.dhw_planner_planned_start
+    format: time
+  - type: attribute
+    entity: sensor.dhw_planner
+    attribute: predicted_c
+    name: Without heating at target
+    suffix: °C
+```
+
+## Acting on the recommendation
+The package does not switch anything. To start a charge automatically, see
+[examples/start_heat_pump.yaml](examples/start_heat_pump.yaml) and replace the action with what your heat pump offers.
+Run it in observation mode for a few days first and compare the recommendations with what actually happens.
+
+## FAQ
+**Does it use solar forecasts?** Not yet. v0.1 only plans for target times; a PV budget is on the roadmap.
+**My heat pump has its own DHW schedule.** Keep it as a fallback; use the planner to start earlier or later than the schedule would.
+**The plan says `at_risk`.** The target cannot be reached in time with your model values – check `heat_kh` and the window.
+
+## Roadmap
+- 0.2 – learn `heat_kh` and `loss_kh` from history
+- 0.3 – optional PV/forecast budget (start in surplus when it still meets the target)
+- later – HACS distribution, multiple tanks
+
 ## Safety and limits
 - No switching, no service calls, no network access, no stored state. Bad or old sensor data → `unavailable`, never `start`.
 - The model is linear and does not know about hot water draws that happen *after* the plan. It re-plans every minute.
@@ -82,7 +134,8 @@ python3 -m unittest discover -s tests -v # model, Jinja parity (600 random cases
 python3 tests/ha_live_test.py            # in a venv with homeassistant: real HA instance, three package variants
 ```
 `reference/planner.py` is the readable specification; the Jinja macro must give the same results.
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[independent review of v0.1.0](docs/REVIEW-0.1.0.md).
 
 ## License
 MIT, see [LICENSE](LICENSE).
