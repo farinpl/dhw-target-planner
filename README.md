@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/farinpl/dhw-target-planner/actions/workflows/ci.yml/badge.svg)](https://github.com/farinpl/dhw-target-planner/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-41BDF5)
+![Home Assistant](https://img.shields.io/badge/tested%20with%20Home%20Assistant-2026.12.3-41BDF5)
 
 **Hot water ready at the time you need it – not whenever there is surplus.**
 A Home Assistant package that tells you *when* to start charging a domestic hot water (DHW) tank so it
@@ -27,7 +27,9 @@ It re-plans every minute with the current tank temperature, so a shower in betwe
 ## What you get
 ```yaml
 # 22:00, tank 46 °C, target 46 °C at 06:00, default model values (computed with reference/planner.py)
-sensor.dhw_planner: wait
+entity_id: sensor.dhw_planner
+state: wait
+attributes:
   reason: start planned later
   target: "2026-12-29T06:00:00+01:00"
   target_c: 46
@@ -37,7 +39,8 @@ sensor.dhw_planner: wait
   planned_start: "2026-12-29T04:52:24+01:00"
   at_risk: false
 ```
-Works with any tank that has a temperature sensor: heat pump, gas or electric. The model values are yours.
+Usable for any tank with a temperature sensor whose charging you can start (heat pump, gas, electric), as long as
+heating is roughly linear. You provide the model values; the defaults are only a starting point.
 
 ## Entities
 | Entity | Meaning |
@@ -131,7 +134,7 @@ Run it in observation mode for a few days first and compare the recommendations 
 ```sh
 python3 -m pip install jinja2            # only dependency of the unit tests
 python3 -m unittest discover -s tests -v # model, Jinja parity (600 random cases), closed-loop tank simulation
-python3 tests/ha_live_test.py            # in a venv with homeassistant: real HA instance, three package variants
+python3 tests/ha_live_test.py            # Python >= 3.14.2 venv with homeassistant: real HA instance, five package variants
 ```
 `reference/planner.py` is the readable specification; the Jinja macro must give the same results.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the

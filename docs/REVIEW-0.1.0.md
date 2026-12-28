@@ -27,7 +27,14 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 - Example automation no longer delays the start; README: version claim, `last_reported` caveat, DST rule, privacy of recorder history.
 - Live test: empty target list and all weekdays excluded.
 
+## Review round 2 (28.12.2026, publication readiness) – fixed
+- README example output is valid YAML; claims narrowed ("linear heating", "tested with 2026.12.3"); test variant count corrected.
+- German README aligned (DST rule, recorder exclusion); CHANGELOG no longer contradicts the `max_age_min` caveat.
+- CI pins Home Assistant 2026.12.3 and its frontend, prints the Python and HA versions.
+- Repository settings at creation: private vulnerability reporting and Discussions enabled (both referenced in the docs).
+
 ## Known limits / open points
+- A green CI run on GitHub is only provable after the first push (private repository first).
 - Linear model; no automatic learning of `heat_kh`/`loss_kh` yet (planned 0.2).
 - No PV/forecast budget yet (planned 0.3), only the target-time core.
 - Only Home Assistant 2026.12.3 was tested; older versions are documented as unsupported until someone reports results.

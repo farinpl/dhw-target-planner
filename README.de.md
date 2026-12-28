@@ -19,7 +19,8 @@ Anlaufzeit, Abtauen bei Kälte und Wärmepumpen, die zwischen Läufen pausieren.
 spätester Start = Ziel − Anlaufzeit − Ladezeit − Abtau-Reserve − Pausen   (jede Minute Warten oder Stillstand kühlt mit ab)
 ```
 Er plant jede Minute mit der aktuellen Speichertemperatur neu; eine Dusche dazwischen verschiebt einfach den Start.
-Funktioniert mit jedem Speicher mit Temperaturfühler (Wärmepumpe, Gas, Heizstab).
+Nutzbar für jeden Speicher mit Temperaturfühler, dessen Ladung sich starten lässt (Wärmepumpe, Gas, Heizstab), solange
+das Aufheizen annähernd linear verläuft. Die Modellwerte stellt ihr ein; die Standardwerte sind nur ein Startpunkt.
 
 ## Entitäten
 | Entität | Bedeutung |
@@ -44,7 +45,7 @@ Getestet mit Home Assistant **2026.12.3** (nutzt `triggers:`-Syntax ab 2024.10, 
 | `dhw_tank_sensor` | – | Speichertemperatur in °C (Pflicht; nur die Entität hinter `&dhw_tank_sensor` ändern) |
 | `dhw_outdoor_sensor` | `""` | Außentemperatur für die Abtau-Reserve (optional) |
 | `dhw_charging_entity` | `""` | Entität, die beim Laden `on` ist (optional) |
-| `dhw_targets` | 06:00/07:30/18:00 | Liste `{time, temp, days}`, `days` optional (`mon` … `sun`); Ortszeit, bei Zeitumstellung rückt eine fehlende Uhrzeit vor |
+| `dhw_targets` | 06:00/07:30/18:00 | Liste `{time, temp, days}`, `days` optional (`mon` … `sun`); Ortszeit. Zeitumstellung: eine fehlende Uhrzeit rückt vor (02:30 → 03:30), eine doppelte gilt beim ersten Mal |
 | `heat_kh` | 11 | Aufheizrate beim Laden, K/h |
 | `loss_kh` | 1,5 | Abkühlung im Stillstand, K/h |
 | `start_delay_min` | 10 | Minuten bis der Speicher nach dem Start warm wird |
@@ -67,5 +68,6 @@ Vorsichtig beginnen (niedrigere `heat_kh`, höhere `loss_kh`) und nach einer Woc
 - Kein Schalten, keine Dienstaufrufe, kein Netz, kein gespeicherter Zustand. Fehlende oder alte Messwerte → `unavailable`, nie `start`.
 - Lineares Modell; Zapfungen nach der Planung kennt es nicht, es plant aber jede Minute neu.
 - Datenschutz: Die Zustände landen wie alle Entitäten im Verlauf (Recorder) und zeigen, wann ihr Warmwasser nutzt.
+  Wer das nicht möchte, schließt die drei Entitäten im Recorder aus.
 
 Beispiel-Automation, Dashboard-Karte, FAQ und Entwicklung: siehe [README.md](README.md). Lizenz MIT.
