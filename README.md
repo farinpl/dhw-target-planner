@@ -70,7 +70,7 @@ and `custom_templates` (2023.4); older versions are not supported. Please report
 ## Configuration
 | Key | Default | Meaning |
 |---|---|---|
-| `dhw_tank_sensor` | – | tank temperature in °C (required; change only the entity id after `&dhw_tank_sensor`, the trigger reuses it) |
+| `dhw_tank_sensor` | – | tank temperature in °C or °F (converted; all other values are °C) (required; change only the entity id after `&dhw_tank_sensor`, the trigger reuses it) |
 | `dhw_outdoor_sensor` | `""` | outdoor temperature for the defrost reserve (optional) |
 | `dhw_charging_entity` | `""` | entity that is `on` while charging (optional) |
 | `dhw_targets` | 06:00/07:30/18:00 | list of `{time, temp, days}`; `days` optional (`mon` … `sun`). Local time; on DST days a time that does not exist moves forward (02:30 → 03:30), a repeated time uses its first occurrence |
@@ -111,7 +111,10 @@ entities:
 ```
 
 ## Acting on the recommendation
-The package does not switch anything. To start a charge automatically, see
+The package does not switch anything. Use the recommendation only to **start a one-time charge** and let the heat pump
+finish it on its own setpoint. Do not switch off when the recommendation turns off: during a charge the plan can go
+back to `wait` (the tank got warmer), and switching on/off with it would make the heat pump cycle.
+To start a charge automatically, see
 [examples/start_heat_pump.yaml](examples/start_heat_pump.yaml) and replace the action with what your heat pump offers.
 Run it in observation mode for a few days first and compare the recommendations with what actually happens.
 
@@ -136,7 +139,7 @@ Run it in observation mode for a few days first and compare the recommendations 
 ```sh
 python3 -m pip install jinja2            # only dependency of the unit tests
 python3 -m unittest discover -s tests -v # model, Jinja parity (600 random cases), closed-loop tank simulation
-python3 tests/ha_live_test.py            # Python >= 3.14.2 venv with homeassistant: real HA instance, six package variants
+python3 tests/ha_live_test.py            # Python >= 3.14.2 venv with homeassistant: real HA instance, seven package variants
 ```
 `reference/planner.py` is the readable specification; the Jinja macro must give the same results.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the

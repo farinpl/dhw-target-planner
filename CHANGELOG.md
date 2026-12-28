@@ -12,4 +12,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - Sensor age from `last_reported`, so sensors that re-send an unchanged value count as fresh
   (sensors that report only changes must change within `max_age_min`).
 - Pauses account for idle cooling; never starts before the window; example automation without start delay (review round 1).
+- Configuration mistakes are reported (unknown keys, target above `max_start_c`); °F tank sensors are converted.
 - Reference model in Python, Jinja parity tests, closed-loop tank simulation, acceptance test on a real Home Assistant.

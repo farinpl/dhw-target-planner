@@ -8,9 +8,9 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 ## Verified (commands and results)
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s tests` | 15 test groups OK (parity on 600 random cases + 300 target lists, guards, closed-loop simulation) |
+| `python3 -m unittest discover -s tests` | 16 test groups OK (parity on 600 random cases + 300 target lists, guards, closed-loop simulation) |
 | Mutation check (7 deliberate bugs: defrost, idle cooling, start tick, run limit, window, age check, bool input) | all 7 detected |
-| `tests/ha_live_test.py` on Home Assistant 2026.12.3 (fresh instance, 6 package variants) | 14/14 checks, no template errors, no recovery mode |
+| `tests/ha_live_test.py` on Home Assistant 2026.12.3 (fresh instance, 7 package variants incl. °F sensor) | 15/15 checks, no template errors, no recovery mode |
 | `yamllint packages examples .github` | clean |
 | `tools/privacy_scan.py` with a private word list | clean; counter-test with planted IP/mail/token/word → 4 hits |
 
@@ -38,6 +38,10 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 - Consecutive targets: a covered near target hid a later, higher one (45 °C at 06:00, 50 °C at 06:15). Now all
   targets of the next 24 h are planned and the most urgent wins; reference + macro + parity on 300 random lists,
   closed-loop test, live variant F.
+
+## Own final pass (28.12.2026) – fixed
+- Unknown settings keys and targets above `max_start_c` are reported instead of silently ignored.
+- °F tank sensors are converted; README/example warn not to switch off with the recommendation (heat pump cycling).
 
 ## Known limits / open points
 - A green CI run on GitHub is only provable after the first push (private repository first).
