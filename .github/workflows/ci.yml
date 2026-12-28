@@ -26,8 +26,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"   # current Home Assistant requires Python >= 3.14.2
-      # pinned to the tested version; bump deliberately together with README and CHANGELOG
-      - run: python -m pip install homeassistant==2026.12.3 home-assistant-frontend==20261223.0 numpy
-      - run: python --version && python -c "import homeassistant.const as c; print('HA', c.__version__)"
-      - run: python tests/ha_live_test.py
+      # Home Assistant refuses to run outside a virtual environment.
+      # Pinned to the tested version; bump deliberately together with README and CHANGELOG.
+      - run: python -m venv .venv
+      - run: .venv/bin/pip install homeassistant==2026.12.3 home-assistant-frontend==20261223.0 numpy
+      - run: .venv/bin/python --version && .venv/bin/python -c "import homeassistant.const as c; print('HA', c.__version__)"
+      - run: .venv/bin/python tests/ha_live_test.py
         timeout-minutes: 15
