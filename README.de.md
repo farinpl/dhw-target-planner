@@ -54,7 +54,7 @@ Getestet mit Home Assistant **2026.12.3** (nutzt `triggers:`-Syntax ab 2024.10, 
 | `defrost_reserve_min` / `defrost_below_c` | 0 / 7 | Zusatzminuten unter dieser Außentemperatur |
 | `max_run_min` / `pause_min` | 0 / 0 | Laufzeitgrenze und Pause (0 = keine) |
 | `window_min` | 180 | nie früher als so viele Minuten vor dem Ziel starten |
-| `finish_margin_min` | 0 | so viele Minuten vor dem Ziel fertig sein |
+| `finish_margin_min` | 0 | so viele Minuten vor dem Ziel fertig sein und zur Zielzeit trotzdem die Zieltemperatur haben (Plan zielt auf Ziel + `loss_kh` × Puffer; der Sollwert der Wärmepumpe muss das zulassen) |
 | `max_start_c` | 55 | ab dieser Temperatur nie einen Start empfehlen |
 | `ambient_c` | 20 | darunter kühlt der Speicher nicht ab |
 | `max_age_min` | 60 | ältere Messwerte nicht verwenden (nutzt `last_reported`; Fühler, die nur Änderungen senden, müssen sich so oft ändern – sonst erhöhen oder 0) |

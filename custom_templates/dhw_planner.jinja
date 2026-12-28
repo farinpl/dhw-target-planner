@@ -18,6 +18,9 @@
               'window_min', 'finish_margin_min', 'max_age_min', 'interval_s'] -%}
   {%- if not (_ok(c[k]) == 'True' and c[k] >= 0) -%}{%- set bad.l = bad.l + [k] -%}{%- endif -%}
 {%- endfor -%}
+{%- for k in ['defrost_below_c', 'max_start_c', 'ambient_c'] -%}
+  {%- if _ok(c[k]) != 'True' -%}{%- set bad.l = bad.l + [k] -%}{%- endif -%}
+{%- endfor -%}
 {%- if unknown -%}
   {%- set o.reason = 'invalid configuration: unknown key ' ~ unknown | join(', ') -%}
 {%- elif bad.l -%}
@@ -46,7 +49,8 @@
     {%- set o.reason = 'tank stays above target' -%}
   {%- else -%}
     {%- set defrost = c.defrost_reserve_min if _ok(outdoor_c) == 'True' and outdoor_c < c.defrost_below_c else 0.0 -%}
-    {%- set charge_now = [0.0, target_c - temp_c] | max / heat * 60.0 -%}
+    {#- aim = target + loss during the finish margin; negative charge = surplus used up by cooling first -#}
+    {%- set charge_now = (target_c + loss * c.finish_margin_min / 60.0 - temp_c) / heat * 60.0 -%}
     {%- set n = namespace(x=0.0, p=0) -%}
     {#- d = x + idle + heating, heating = charge_now + (x + idle) * r; pauses depend on heating minutes: iterate -#}
     {%- for i in range(7) -%}
@@ -87,9 +91,12 @@
 {#- Several targets ([[ts, °C], …]): same selection rules as reference/planner.py plan_multi -#}
 {%- macro dhw_plan_multi(now_ts, temp_c, temp_age_s, targets, outdoor_c=none, charging=false, cfg={}) -%}
 {%- set f = namespace(l=[]) -%}
-{%- for t in (targets or []) | sort(attribute='0') -%}
-  {%- if _ok(t[0]) == 'True' and t[0] > now_ts -%}{%- set f.l = f.l + [t] -%}{%- endif -%}
+{%- for t in (targets or []) -%}
+  {%- if t is sequence and t is not string and t | length == 2 and _ok(t[0]) == 'True' and t[0] > now_ts -%}
+    {%- set f.l = f.l + [t] -%}
+  {%- endif -%}
 {%- endfor -%}
+{%- set f.l = f.l | sort(attribute='0') -%}
 {%- if not f.l -%}
 {{- dhw_plan(now_ts, temp_c, temp_age_s, none, none, outdoor_c, charging, cfg) -}}
 {%- else -%}
@@ -97,8 +104,9 @@
   {%- for t in f.l -%}
     {%- set p.all = p.all + [dhw_plan(now_ts, temp_c, temp_age_s, t[0], t[1], outdoor_c, charging, cfg) | from_json] -%}
   {%- endfor -%}
-  {%- if p.all[0].state == 'unavailable' -%}
-    {%- set p.pick = p.all[0] -%}
+  {%- set broken = p.all | selectattr('state', 'eq', 'unavailable') | list -%}
+  {%- if broken -%}
+    {%- set p.pick = broken[0] -%}
   {%- else -%}
     {%- set starting = p.all | selectattr('start') | list -%}
     {%- set needing = p.all | selectattr('state', 'eq', 'wait') | list -%}

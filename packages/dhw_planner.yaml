@@ -30,7 +30,7 @@ template:
         max_run_min: 0         # 0 = no run limit; otherwise minutes per run …
         pause_min: 0           # … and pause between runs
         window_min: 180        # never recommend a start earlier than this before a target
-        finish_margin_min: 0   # be ready this many minutes before the target
+        finish_margin_min: 0   # be ready this many minutes early (aims for target + loss during the margin)
         max_start_c: 55        # never recommend a start at or above this tank temperature
         ambient_c: 20          # the tank does not cool below this
         max_age_min: 60        # tank readings older than this are not trusted (0 = no check)
@@ -40,7 +40,7 @@ template:
         {%- set names = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] -%}
         {%- set n = namespace(l=[]) -%}
         {%- set now_ts = as_timestamp(now()) -%}
-        {%- for i in range(2) -%}
+        {%- for i in range(3) -%}   {#- 3 days: a 23-hour DST day must not lose a target -#}
           {%- for t in (dhw_targets or []) -%}
             {%- set at = today_at(t.time) + timedelta(days=i) -%}
             {%- set ts = as_timestamp(at) -%}

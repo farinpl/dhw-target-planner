@@ -44,8 +44,11 @@ def jplan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, charg
 BOTH = (("reference", planner.plan), ("jinja", jplan))
 
 
+TRACE = []
+
+
 def simulate(planfn, temp, target_min, target_c, outdoor_c=None, real_defrost_min=0, real_max_run=0,
-             real_pause=0, real_delay=None, real_heat=None, real_loss=None, start_offset_min=0, **cfg):
+             real_pause=0, real_delay=None, real_heat=None, real_loss=None, start_offset_min=0, real_setpoint=None, **cfg):
     """Minute-by-minute closed loop. The tank follows the 'real' parameters; the planner sees the configured ones.
 
     The heat pump heats until target_c is reached (like a setpoint), then stops. Returns (temp at target,
@@ -55,7 +58,9 @@ def simulate(planfn, temp, target_min, target_c, outdoor_c=None, real_defrost_mi
     loss = real_loss if real_loss is not None else c["loss_kh"]
     delay = real_delay if real_delay is not None else c["start_delay_min"]
     target_ts = T0 + target_min * 60
+    setpoint = real_setpoint if real_setpoint is not None else target_c
     started = finished = None
+    TRACE.clear()
     run = pause = defrost_left = 0
     for m in range(target_min):
         now = T0 + m * 60
@@ -75,10 +80,11 @@ def simulate(planfn, temp, target_min, target_c, outdoor_c=None, real_defrost_mi
                 run += 1
                 if real_max_run and run % real_max_run == 0:
                     pause = real_pause
-            if temp >= target_c:
+            if temp >= setpoint:
                 finished = m
         else:
             temp = max(temp - loss / 60, min(temp, c["ambient_c"]))
+        TRACE.append(temp)   # TRACE[m] = temperature at the end of minute m
     return temp, started, finished
 
 
@@ -146,6 +152,15 @@ class MultiTarget(unittest.TestCase):
             for k in ("state", "start", "reason", "target_ts", "target_c", "at_risk", "planned_start_ts"):
                 self.assertEqual(a[k], b[k], f"case {i} {k}: {args} {cfg}")
 
+    def test_invalid_later_target_is_reported(self):
+        for name, f in BOTH_MULTI:
+            with self.subTest(name):
+                q = f(T0, 30, 0, [[T0 + 600, 45], [T0 + 1200, 60]])
+                self.assertEqual(q["reason"], "invalid configuration: target above max_start_c")
+                self.assertFalse(q["start"])
+                r = f(T0, 30, 0, [[T0 + 600, 45], [None, 46], ["x", 46]])
+                self.assertEqual(r["target_ts"], T0 + 600, "malformed entries are skipped, same in both")
+
     def test_selection_rules(self):
         for name, f in BOTH_MULTI:
             with self.subTest(name):
@@ -182,6 +197,21 @@ class Guards(unittest.TestCase):
                 q = f(T0, 30, 0, T0 + 3600, 60, max_start_c=55)
                 self.assertEqual((q["state"], q["reason"]), ("unavailable", "invalid configuration: target above max_start_c"))
                 self.assertFalse(q["start"])
+
+    def test_surplus_above_target_is_used(self):
+        # Codex final review: 46.2 °C, 46 °C in 11 min – cooling eats the surplus first, no false at_risk.
+        for name, f in BOTH:
+            with self.subTest(name):
+                p = f(T0, 46.2, 0, T0 + 11 * 60, 46)
+                self.assertFalse(p["at_risk"])
+                self.assertLess(p["need_min"], 11.5)
+
+    def test_all_settings_type_checked(self):
+        for name, f in BOTH:
+            with self.subTest(name):
+                for k in ("max_start_c", "ambient_c", "defrost_below_c"):
+                    p = f(T0, 30, 0, T0 + 3600, 46, **{k: "55"})
+                    self.assertEqual((p["state"], p["reason"]), ("unavailable", f"invalid configuration: {k}"))
 
     def test_states(self):
         for name, f in BOTH:
@@ -233,17 +263,19 @@ class ClosedLoop(unittest.TestCase):
                 (28, 120, 46, {}),
                 (40, 600, 48, {"loss_kh": 2.5}),
                 (35, 300, 50, {"heat_kh": 6, "start_delay_min": 5, "window_min": 300}),
-                (25, 480, 55, {"heat_kh": 8, "finish_margin_min": 15, "window_min": 480}),
+                (25, 480, 55, {"heat_kh": 8, "finish_margin_min": 15, "window_min": 480, "real_setpoint": 58}),
+                (30, 240, 46, {"finish_margin_min": 30, "real_setpoint": 50}),
                 (45.5, 30, 46, {}),
             ]:
                 with self.subTest(name=name, temp=temp, target_c=target_c, cfg=cfg):
                     end, started, finished = simulate(f, temp, target_min, target_c, **cfg)
                     margin = cfg.get("finish_margin_min", 0)
-                    loss = cfg.get("loss_kh", planner.DEFAULTS["loss_kh"])
-                    self.assertIsNotNone(finished)
-                    self.assertLessEqual(finished, target_min - margin, "ready by target - finish_margin_min")
-                    self.assertGreaterEqual(end, target_c - 0.1 - loss * margin / 60)
-                    self.assertLessEqual(target_min - finished, margin + 5, "finished far too early (wasted standby)")
+                    self.assertGreaterEqual(end, target_c - 0.1, "target temperature at the target time")
+                    if margin:
+                        self.assertGreaterEqual(TRACE[target_min - margin - 1], target_c - 0.1, "already ready at target - margin")
+                    else:
+                        self.assertIsNotNone(finished)
+                        self.assertLessEqual(target_min - finished, 5, "finished far too early (wasted standby)")
 
     def test_defrost_reserve_is_needed_in_the_cold(self):
         # Morning target, -2 °C outside, the real heat pump loses 20 min to defrosting.
