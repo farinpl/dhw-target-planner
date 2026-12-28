@@ -174,6 +174,15 @@ class Guards(unittest.TestCase):
                 self.assertEqual(f(T0, 30, 0, T0 + 3600, 46, heat_kh=0)["reason"], "invalid configuration: heat_kh")
                 self.assertEqual(f(T0, 30, 0, T0 + 3600, 46, loss_kh=-1)["state"], "unavailable")
 
+    def test_config_mistakes_are_reported(self):
+        for name, f in BOTH:
+            with self.subTest(name):
+                p = f(T0, 30, 0, T0 + 3600, 46, heat_kH=8)
+                self.assertEqual((p["state"], p["reason"]), ("unavailable", "invalid configuration: unknown key heat_kH"))
+                q = f(T0, 30, 0, T0 + 3600, 60, max_start_c=55)
+                self.assertEqual((q["state"], q["reason"]), ("unavailable", "invalid configuration: target above max_start_c"))
+                self.assertFalse(q["start"])
+
     def test_states(self):
         for name, f in BOTH:
             with self.subTest(name):
@@ -184,22 +193,22 @@ class Guards(unittest.TestCase):
                 self.assertEqual((late["state"], late["reason"]), ("wait", "start planned later"))
                 self.assertEqual(f(T0, 30, 0, T0 + 1800, 46)["state"], "start")
                 self.assertTrue(f(T0, 30, 0, T0 + 1800, 46)["at_risk"], "30 min cannot lift 16 K at 11 K/h")
-                hot = f(T0, 47, 0, T0 + 60 * 60 * 9, 50, max_start_c=46)
+                hot = f(T0, 47, 0, T0 + 60 * 60 * 9, 47, max_start_c=47)
                 self.assertEqual((hot["start"], hot["reason"]), (False, "tank above max start temperature"))
 
     def test_start_tick_edges(self):
         for name, f in BOTH:
             with self.subTest(name):
                 self.assertTrue(f(T0, 30, 0, T0 + 1800, 46, interval_s=0)["start"], "interval 0 must still start")
-                early = f(T0 + 3 * 3600 - 30, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120)
+                early = f(T0 + 3 * 3600 - 30, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120, max_start_c=65)
                 self.assertFalse(early["start"], "never earlier than window_min, not even by one interval")
-                self.assertTrue(f(T0 + 3 * 3600, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120)["start"])
+                self.assertTrue(f(T0 + 3 * 3600, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120, max_start_c=65)["start"])
                 self.assertEqual(f(T0, 30, 0, T0 + 3600, 46, heat_kh=1e300)["state"], "unavailable", "absurd values rejected")
 
     def test_window_never_starts_too_early(self):
         for name, f in BOTH:
             with self.subTest(name):
-                p = f(T0, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120)   # would need > 8 h
+                p = f(T0, 25, 0, T0 + 5 * 3600, 60, heat_kh=4, window_min=120, max_start_c=65)   # would need > 8 h
                 self.assertFalse(p["start"])
                 self.assertTrue(p["at_risk"])
                 self.assertEqual(p["planned_start_ts"], T0 + 3 * 3600)

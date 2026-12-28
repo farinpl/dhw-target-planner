@@ -44,7 +44,7 @@ Getestet mit Home Assistant **2026.12.3** (nutzt `triggers:`-Syntax ab 2024.10, 
 ## Einstellungen
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `dhw_tank_sensor` | – | Speichertemperatur in °C (Pflicht; nur die Entität hinter `&dhw_tank_sensor` ändern) |
+| `dhw_tank_sensor` | – | Speichertemperatur in °C oder °F (wird umgerechnet; alle anderen Werte °C) (Pflicht; nur die Entität hinter `&dhw_tank_sensor` ändern) |
 | `dhw_outdoor_sensor` | `""` | Außentemperatur für die Abtau-Reserve (optional) |
 | `dhw_charging_entity` | `""` | Entität, die beim Laden `on` ist (optional) |
 | `dhw_targets` | 06:00/07:30/18:00 | Liste `{time, temp, days}`, `days` optional (`mon` … `sun`); Ortszeit. Zeitumstellung: eine fehlende Uhrzeit rückt vor (02:30 → 03:30), eine doppelte gilt beim ersten Mal |
@@ -65,6 +65,12 @@ Getestet mit Home Assistant **2026.12.3** (nutzt `triggers:`-Syntax ab 2024.10, 
 - **start_delay_min**: Minuten vom Start bis zum ersten steigenden Messwert
 - **defrost_reserve_min**: wie viel länger eine Ladung an einem kalten Morgen dauerte
 Vorsichtig beginnen (niedrigere `heat_kh`, höhere `loss_kh`) und nach einer Woche nachschärfen.
+
+## Empfehlung nutzen
+Das Paket schaltet nichts. Die Empfehlung nur zum **Starten einer Einmalladung** verwenden und die Wärmepumpe auf ihren
+eigenen Sollwert fertig laden lassen. Nicht ausschalten, wenn die Empfehlung erlischt: Während der Ladung kann der Plan
+auf `wait` zurückgehen (der Speicher ist wärmer), Ein/Aus danach würde die Wärmepumpe takten lassen.
+Beispiel: [examples/start_heat_pump.yaml](examples/start_heat_pump.yaml).
 
 ## Sicherheit und Grenzen
 - Kein Schalten, keine Dienstaufrufe, kein Netz, kein gespeicherter Zustand. Fehlende oder alte Messwerte → `unavailable`, nie `start`.

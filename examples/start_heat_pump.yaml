@@ -1,6 +1,8 @@
 # Example only – adapt before use. dhw-target-planner never switches anything itself.
 # This automation starts a one-time hot water charge when the planner recommends it.
 # Replace the action with what your heat pump offers (a script, a water_heater mode, a button …).
+# Start only – never stop the charge when the recommendation turns off (that would make the heat pump cycle).
+# The action should be a one-time charge that ends on the heat pump's own setpoint.
 automation:
   - id: dhw_planner_example_start
     alias: "DHW planner – start charge (example)"

@@ -45,6 +45,7 @@ def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, chargi
     """Return the plan as a dict (same keys as the Jinja macro)."""
     c = dict(DEFAULTS)
     c.update(cfg)
+    unknown = [k for k in cfg if k not in DEFAULTS]
     out = {
         "version": VERSION,
         "state": "unavailable",
@@ -58,6 +59,9 @@ def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, chargi
         "planned_start_ts": None,
         "at_risk": False,
     }
+    if unknown:
+        out["reason"] = "invalid configuration: unknown key " + ", ".join(unknown)
+        return out
     bad = [k for k in ("heat_kh",) if not (_num(c[k]) and c[k] > 0)]
     bad += [k for k in ("loss_kh", "start_delay_min", "defrost_reserve_min", "max_run_min", "pause_min",
                         "window_min", "finish_margin_min", "max_age_min", "interval_s") if not (_num(c[k]) and c[k] >= 0)]
@@ -72,6 +76,9 @@ def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, chargi
         return out
     if not (_num(target_ts) and _num(target_c)) or target_ts <= now_ts:
         out["reason"] = "no upcoming target"
+        return out
+    if target_c > c["max_start_c"]:
+        out["reason"] = "invalid configuration: target above max_start_c"
         return out
 
     heat, loss = float(c["heat_kh"]), float(c["loss_kh"])

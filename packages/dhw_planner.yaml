@@ -9,7 +9,7 @@
 template:
   - variables:
       # ===================== CONFIGURATION =====================
-      # Tank temperature sensor in °C (required).
+      # Tank temperature sensor (required; °C, or °F which is converted). All other values are °C.
       dhw_tank_sensor: &dhw_tank_sensor sensor.dhw_tank_temperature
       # Outdoor temperature in °C for the defrost reserve (optional, "" = off).
       dhw_outdoor_sensor: ""
@@ -54,6 +54,7 @@ template:
         {%- from 'dhw_planner.jinja' import dhw_plan_multi -%}
         {%- set s = states[dhw_tank_sensor] -%}
         {%- set temp = s.state | float(none) if s is not none else none -%}
+        {%- if temp is number and s.attributes.unit_of_measurement in ['°F', 'F'] -%}{%- set temp = (temp - 32) * 5 / 9 -%}{%- endif -%}
         {%- set seen = s.last_reported if s is not none and s.last_reported is defined else (s.last_updated if s is not none else none) -%}
         {%- set age = (now() - seen).total_seconds() if seen is not none else none -%}
         {%- set outdoor = states(dhw_outdoor_sensor) | float(none) if dhw_outdoor_sensor else none -%}
