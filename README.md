@@ -80,7 +80,7 @@ and `custom_templates` (2023.4); older versions are not supported. Please report
 | `defrost_reserve_min` / `defrost_below_c` | 0 / 7 | extra minutes below this outdoor temperature |
 | `max_run_min` / `pause_min` | 0 / 0 | run limit and pause (0 = no limit) |
 | `window_min` | 180 | never recommend a start earlier than this before a target |
-| `finish_margin_min` | 0 | be ready this many minutes before the target |
+| `finish_margin_min` | 0 | be ready this many minutes before the target and still hold the target temperature at the target time (the plan aims for target + `loss_kh` × margin; your heat pump's setpoint must allow that) |
 | `max_start_c` | 55 | never recommend a start at or above this temperature |
 | `ambient_c` | 20 | the tank never cools below this |
 | `max_age_min` | 60 | ignore tank readings older than this. Uses `last_reported`, so a sensor that re-sends the same value counts as fresh; a sensor that only reports *changes* must change at least this often – otherwise raise the value or set 0 |

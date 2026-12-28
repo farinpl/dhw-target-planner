@@ -8,7 +8,7 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 ## Verified (commands and results)
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s tests` | 16 test groups OK (parity on 600 random cases + 300 target lists, guards, closed-loop simulation) |
+| `python3 -m unittest discover -s tests` | 19 test groups OK (parity on 600 random cases + 300 target lists, guards, closed-loop simulation) |
 | Mutation check (7 deliberate bugs: defrost, idle cooling, start tick, run limit, window, age check, bool input) | all 7 detected |
 | `tests/ha_live_test.py` on Home Assistant 2026.12.3 (fresh instance, 7 package variants incl. °F sensor) | 15/15 checks, no template errors, no recovery mode |
 | `yamllint packages examples .github` | clean |
@@ -43,7 +43,18 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 - Unknown settings keys and targets above `max_start_c` are reported instead of silently ignored.
 - °F tank sensors are converted; README/example warn not to switch off with the recommendation (heat pump cycling).
 
+## Review round 4 (28.12.2026, final) – all 6 findings confirmed and fixed
+- Surplus above the target was clamped to zero (false `at_risk`, slightly early start) → signed charge, cooling uses the surplus first.
+- `finish_margin_min` let the tank fall below the target by the target time → plan aims for target + loss during the margin.
+- `max_start_c`, `ambient_c`, `defrost_below_c` were not type-checked → reported as invalid configuration.
+- An invalid later target was hidden behind a valid first one → any unavailable plan is reported, never a start.
+- Python/Jinja filtered malformed target entries in a different order → same filter-then-sort in both.
+- 23-hour DST day could drop a target from the 24 h search → three calendar days.
+- Ratings before these fixes: private 9/10, public 6/10, quality 7/10.
+
 ## Known limits / open points
+- Restart during an active recommendation and a slowly appearing charging entity are only covered by design
+  (stateless re-plan every minute), not by a dedicated live test; to be watched in the field test.
 - A green CI run on GitHub is only provable after the first push (private repository first).
 - Linear model; no automatic learning of `heat_kh`/`loss_kh` yet (planned 0.2).
 - No PV/forecast budget yet (planned 0.3), only the target-time core.

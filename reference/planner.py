@@ -65,6 +65,7 @@ def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, chargi
     bad = [k for k in ("heat_kh",) if not (_num(c[k]) and c[k] > 0)]
     bad += [k for k in ("loss_kh", "start_delay_min", "defrost_reserve_min", "max_run_min", "pause_min",
                         "window_min", "finish_margin_min", "max_age_min", "interval_s") if not (_num(c[k]) and c[k] >= 0)]
+    bad += [k for k in ("defrost_below_c", "max_start_c", "ambient_c") if not _num(c[k])]
     if bad:
         out["reason"] = "invalid configuration: " + ", ".join(bad)
         return out
@@ -96,10 +97,14 @@ def plan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, chargi
         return out
 
     defrost = c["defrost_reserve_min"] if _num(outdoor_c) and outdoor_c < c["defrost_below_c"] else 0.0
-    charge_now = max(0.0, target_c - temp_c) / heat * 60.0
+    # Heating minutes needed if heating began now. With finish_margin_min the tank must be ready earlier and still
+    # hold the target at the target time, so aim for the target plus the loss during the margin.
+    # May be negative (tank above the aim): cooling during the wait then uses up that surplus first.
+    aim = target_c + loss * c["finish_margin_min"] / 60.0
+    charge_now = (aim - temp_c) / heat * 60.0
 
     def pauses(charge):
-        runs = math.ceil(charge / c["max_run_min"] - 1e-9) if c["max_run_min"] > 0 and charge > 0 else 1
+        runs = math.ceil(charge / c["max_run_min"] - 1e-9) if c["max_run_min"] > 0 and charge > 0 else 1   # charge ≤ 0: no pause
         return max(runs - 1, 0)
 
     def idle(n_pauses):   # minutes after the start without heating (delay, defrost, pauses)
@@ -147,12 +152,14 @@ def plan_multi(now_ts, temp_c, temp_age_s, targets, outdoor_c=None, charging=Fal
     3. otherwise the target that needs heating with the earliest planned start;
     4. otherwise the nearest target (sufficient or charging).
     """
-    future = sorted((t for t in targets if _num(t[0]) and t[0] > now_ts), key=lambda t: t[0])
+    future = sorted((t for t in (targets or []) if isinstance(t, (list, tuple)) and len(t) == 2 and _num(t[0]) and t[0] > now_ts),
+                    key=lambda t: t[0])
     if not future:
         return plan(now_ts, temp_c, temp_age_s, None, None, outdoor_c, charging, **cfg)
     plans = [plan(now_ts, temp_c, temp_age_s, ts, c, outdoor_c, charging, **cfg) for ts, c in future]
-    if plans[0]["state"] == "unavailable":
-        return plans[0]
+    broken = [p for p in plans if p["state"] == "unavailable"]
+    if broken:   # bad sensor data, bad settings or an invalid target anywhere: report it, never start
+        return broken[0]
     starting = [p for p in plans if p["start"]]
     if starting:
         return starting[0]
