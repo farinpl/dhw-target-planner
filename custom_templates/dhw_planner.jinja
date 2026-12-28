@@ -78,3 +78,35 @@
      'target_ts': target_ts, 'target_c': target_c, 'predicted_c': o.predicted, 'need_min': o.need,
      'latest_start_ts': o.latest, 'planned_start_ts': o.planned, 'at_risk': o.risk} | to_json -}}
 {%- endmacro -%}
+
+{#- Several targets ([[ts, °C], …]): same selection rules as reference/planner.py plan_multi -#}
+{%- macro dhw_plan_multi(now_ts, temp_c, temp_age_s, targets, outdoor_c=none, charging=false, cfg={}) -%}
+{%- set f = namespace(l=[]) -%}
+{%- for t in (targets or []) | sort(attribute='0') -%}
+  {%- if _ok(t[0]) == 'True' and t[0] > now_ts -%}{%- set f.l = f.l + [t] -%}{%- endif -%}
+{%- endfor -%}
+{%- if not f.l -%}
+{{- dhw_plan(now_ts, temp_c, temp_age_s, none, none, outdoor_c, charging, cfg) -}}
+{%- else -%}
+  {%- set p = namespace(all=[], pick=none) -%}
+  {%- for t in f.l -%}
+    {%- set p.all = p.all + [dhw_plan(now_ts, temp_c, temp_age_s, t[0], t[1], outdoor_c, charging, cfg) | from_json] -%}
+  {%- endfor -%}
+  {%- if p.all[0].state == 'unavailable' -%}
+    {%- set p.pick = p.all[0] -%}
+  {%- else -%}
+    {%- set starting = p.all | selectattr('start') | list -%}
+    {%- set needing = p.all | selectattr('state', 'eq', 'wait') | list -%}
+    {%- if starting -%}
+      {%- set p.pick = starting[0] -%}
+    {%- elif needing -%}
+      {%- for q in needing -%}
+        {%- if p.pick is none or q.planned_start_ts < p.pick.planned_start_ts -%}{%- set p.pick = q -%}{%- endif -%}
+      {%- endfor -%}
+    {%- else -%}
+      {%- set p.pick = p.all[0] -%}
+    {%- endif -%}
+  {%- endif -%}
+{{- p.pick | to_json -}}
+{%- endif -%}
+{%- endmacro -%}

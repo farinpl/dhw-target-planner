@@ -24,6 +24,18 @@ MACRO = ENV.from_string("{% from 'dhw_planner.jinja' import dhw_plan %}"
 T0 = 1_800_000_000  # fixed epoch, minute aligned
 
 
+MULTI = ENV.from_string("{% from 'dhw_planner.jinja' import dhw_plan_multi %}"
+                        "{{ dhw_plan_multi(now_ts, temp_c, temp_age_s, targets, outdoor_c, charging, cfg) }}")
+
+
+def jplan_multi(now_ts, temp_c, temp_age_s, targets, outdoor_c=None, charging=False, **cfg):
+    return json.loads(MULTI.render(now_ts=now_ts, temp_c=temp_c, temp_age_s=temp_age_s, targets=targets,
+                                   outdoor_c=outdoor_c, charging=charging, cfg=cfg))
+
+
+BOTH_MULTI = (("reference", planner.plan_multi), ("jinja", jplan_multi))
+
+
 def jplan(now_ts, temp_c, temp_age_s, target_ts, target_c, outdoor_c=None, charging=False, **cfg):
     return json.loads(MACRO.render(now_ts=now_ts, temp_c=temp_c, temp_age_s=temp_age_s, target_ts=target_ts,
                                    target_c=target_c, outdoor_c=outdoor_c, charging=charging, cfg=cfg))
@@ -93,6 +105,58 @@ class Parity(unittest.TestCase):
                     self.assertAlmostEqual(a[k], b[k], delta=0.06, msg=f"case {i} {k}")
             for k in ("latest_start_ts", "planned_start_ts"):
                 self.assertTrue(a[k] == b[k] or abs(a[k] - b[k]) <= 1, f"case {i} {k}: {a[k]} {b[k]}")
+
+
+class MultiTarget(unittest.TestCase):
+    """Codex review 28.12.: a covered near target must not hide a later, higher one."""
+
+    def test_later_higher_target_drives_the_start(self):
+        targets = [[T0 + 30 * 60, 45], [T0 + 45 * 60, 50]]   # now 05:30, 46 °C; 45 °C at 06:00, 50 °C at 06:15
+        for name, f in BOTH_MULTI:
+            with self.subTest(name):
+                p = f(T0, 46, 0, targets)
+                self.assertEqual(p["target_c"], 50, "the 06:15 target is the binding one")
+                self.assertIn(p["state"], ("wait", "start"))
+                later = f(T0 + 12 * 60, 46 - 1.5 * 12 / 60, 0, targets)
+                self.assertTrue(later["start"], "by 05:42 the start is due for 50 °C at 06:15")
+
+    def test_closed_loop_two_targets(self):
+        for name, f in BOTH_MULTI:
+            with self.subTest(name):
+                temp, started = 46.0, None
+                targets = [[T0 + 30 * 60, 45], [T0 + 45 * 60, 50]]
+                for m in range(45):
+                    now = T0 + m * 60
+                    live = [t for t in targets if t[0] > now]
+                    if started is None and f(now, temp, 0, live)["start"]:
+                        started = m
+                    heating = started is not None and m - started >= 10 and temp < 50
+                    temp += 11 / 60 if heating else -1.5 / 60
+                    if m == 29:
+                        self.assertGreaterEqual(temp, 45 - 0.1, "first target still met")
+                self.assertGreaterEqual(temp, 50 - 0.1, "second target met")
+
+    def test_parity_random_target_lists(self):
+        rnd = random.Random(6)
+        for i in range(300):
+            targets = [[T0 + rnd.randint(-30, 900) * 60, rnd.choice([42, 45, 46, 48, 50])] for _ in range(rnd.randint(0, 4))]
+            args = (T0, rnd.uniform(30, 55), 0, targets, rnd.choice([None, -3]), rnd.random() < 0.1)
+            cfg = dict(window_min=rnd.choice([60, 180, 600]), max_run_min=rnd.choice([0, 45]), pause_min=20)
+            a, b = planner.plan_multi(*args, **cfg), jplan_multi(*args, **cfg)
+            for k in ("state", "start", "reason", "target_ts", "target_c", "at_risk", "planned_start_ts"):
+                self.assertEqual(a[k], b[k], f"case {i} {k}: {args} {cfg}")
+
+    def test_selection_rules(self):
+        for name, f in BOTH_MULTI:
+            with self.subTest(name):
+                self.assertEqual(f(T0, 46, 0, [])["reason"], "no upcoming target")
+                self.assertEqual(f(T0, None, 0, [[T0 + 3600, 46]])["state"], "unavailable")
+                ok = f(T0, 55, 0, [[T0 + 3600, 46], [T0 + 7200, 48]])
+                self.assertEqual((ok["state"], ok["target_c"]), ("sufficient", 46), "nothing to do → report the next target")
+                ch = f(T0, 30, 0, [[T0 + 3600, 46]], charging=True)
+                self.assertEqual(ch["state"], "charging")
+                past = f(T0, 30, 0, [[T0 - 60, 46], [T0 + 600 * 60, 46]])
+                self.assertEqual(past["target_ts"], T0 + 600 * 60, "past targets are ignored")
 
 
 class Guards(unittest.TestCase):

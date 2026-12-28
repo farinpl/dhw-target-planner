@@ -8,9 +8,9 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 ## Verified (commands and results)
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s tests` | 11 test groups OK (parity on 600 random cases, guards, closed-loop simulation) |
+| `python3 -m unittest discover -s tests` | 15 test groups OK (parity on 600 random cases + 300 target lists, guards, closed-loop simulation) |
 | Mutation check (7 deliberate bugs: defrost, idle cooling, start tick, run limit, window, age check, bool input) | all 7 detected |
-| `tests/ha_live_test.py` on Home Assistant 2026.12.3 (fresh instance, 5 package variants) | 13/13 checks, no template errors, no recovery mode |
+| `tests/ha_live_test.py` on Home Assistant 2026.12.3 (fresh instance, 6 package variants) | 14/14 checks, no template errors, no recovery mode |
 | `yamllint packages examples .github` | clean |
 | `tools/privacy_scan.py` with a private word list | clean; counter-test with planted IP/mail/token/word → 4 hits |
 
@@ -32,6 +32,12 @@ Derived from a private, production-tested heat pump setup; rewritten from scratc
 - German README aligned (DST rule, recorder exclusion); CHANGELOG no longer contradicts the `max_age_min` caveat.
 - CI pins Home Assistant 2026.12.3 and its frontend, prints the Python and HA versions.
 - Repository settings at creation: private vulnerability reporting and Discussions enabled (both referenced in the docs).
+
+## Review round 3 (28.12.2026, re-rating) – fixed
+- Ratings after round 2: private upload 9/10, public after green CI 8/10, solution quality 9/10.
+- Consecutive targets: a covered near target hid a later, higher one (45 °C at 06:00, 50 °C at 06:15). Now all
+  targets of the next 24 h are planned and the most urgent wins; reference + macro + parity on 300 random lists,
+  closed-loop test, live variant F.
 
 ## Known limits / open points
 - A green CI run on GitHub is only provable after the first push (private repository first).

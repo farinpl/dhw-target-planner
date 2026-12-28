@@ -23,6 +23,8 @@ backwards from your deadline:
 latest start = target − start delay − charge time − defrost reserve − pauses   (each minute of waiting or idling also cools the tank)
 ```
 It re-plans every minute with the current tank temperature, so a shower in between simply moves the start.
+All targets of the next 24 hours are planned; the most urgent one wins, so a covered 06:00 target cannot hide a
+higher one at 06:15.
 
 ## What you get
 ```yaml
@@ -134,7 +136,7 @@ Run it in observation mode for a few days first and compare the recommendations 
 ```sh
 python3 -m pip install jinja2            # only dependency of the unit tests
 python3 -m unittest discover -s tests -v # model, Jinja parity (600 random cases), closed-loop tank simulation
-python3 tests/ha_live_test.py            # Python >= 3.14.2 venv with homeassistant: real HA instance, five package variants
+python3 tests/ha_live_test.py            # Python >= 3.14.2 venv with homeassistant: real HA instance, six package variants
 ```
 `reference/planner.py` is the readable specification; the Jinja macro must give the same results.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the
